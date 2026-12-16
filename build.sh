@@ -22,8 +22,8 @@ if [[ -n "${SIPDESK_BUILD_PATH:-}" ]]; then BUILD_ARGS=(--scratch-path "$SIPDESK
 swift build ${BUILD_ARGS[@]+"${BUILD_ARGS[@]}"} -c "$CONFIGURATION" --product SIPDesk
 BIN="$(swift build ${BUILD_ARGS[@]+"${BUILD_ARGS[@]}"} -c "$CONFIGURATION" --show-bin-path)"
 mkdir -p build/assets
-xcrun swift Resources/make-icon.swift "$ROOT/build/assets"
-iconutil -c icns build/assets/AppIcon.iconset -o build/assets/AppIcon.icns
+# The shared SIPCraft app icon (SIP-174): PNGs rendered from Resources/AppIcon.svg, see docs.
+iconutil -c icns Resources/AppIcon.iconset -o build/assets/AppIcon.icns
 /usr/bin/python3 Resources/generate-tones.py "$ROOT/build/assets"
 STAGING="$(mktemp -d "$ROOT/build/.SIPDesk.XXXXXX")"
 trap 'rm -rf "$STAGING"' EXIT

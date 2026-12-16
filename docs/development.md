@@ -184,7 +184,7 @@ Sources/SIPBridge/    C-обёртка над PJSUA, очередь событи
 Sources/SIPRuntime/   постоянный SIP-поток, AsyncStream, проверка токенов звонка
 Sources/SIPDesk/      SwiftUI, состояния звонка, Keychain, история и lifecycle macOS
 Sources/SIPProbe/     headless SIP-клиент для loopback-тестов
-Resources/           Info.plist, entitlement, генераторы иконки и звуков
+Resources/           Info.plist, entitlement, иконка приложения, генератор звуков
 Tests/               unit, runtime и сетевые integration-тесты
 Scripts/             воспроизводимая сборка SIP-движка и тесты
 ```
@@ -195,6 +195,13 @@ Scripts/             воспроизводимая сборка SIP-движк�
 Каждый звонок имеет монотонный token: отложенная команда не может случайно
 управлять следующим звонком с переиспользованным PJSIP ID. Разрешение микрофона
 запрашивается отдельно в настройках до звонка, не при наборе или ответе.
+
+### Иконка приложения (SIP-174)
+
+Иконка общая с порталом SIPCraft (`web/portal/src/assets/logo.svg` в репозитории SIPCraft). Источник здесь:
+`Resources/AppIcon.svg` (знак на сетке macOS 1024 px: плитка 824 px с отступом 100 px и тенью). Готовые PNG лежат в
+`Resources/AppIcon.iconset`, `build.sh` собирает из них `AppIcon.icns` через `iconutil`. После правки SVG PNG надо
+отрендерить заново во всех размерах набора (16-512 и `@2x`), например в Chromium или `rsvg-convert -w <px> -h <px>`.
 
 ## Границы MVP
 
