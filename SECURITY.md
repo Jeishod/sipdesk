@@ -2,7 +2,7 @@
 
 ## Project status
 
-SipDesk v0.1.0 is an early-stage release. Security
+SipDesk v0.2.0 is an early-stage release. Security
 fixes are developed against the current source; there is no guaranteed response
 or patch timeline. Ad-hoc local builds are not notarized releases. Review the
 pinned dependency and upstream advisories in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
