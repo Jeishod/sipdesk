@@ -9,6 +9,11 @@
 #define PJSUA_MAX_ACC 4
 #define PJMEDIA_HAS_SRTP 1
 #define PJ_LOG_MAX_LEVEL 3
+/* The Speex AEC preprocessor's denoiser and AGC gate quiet speech between
+ * words, so the far end hears the microphone cut in and out. Keep echo
+ * cancellation, drop the extra processing. */
+#define PJMEDIA_SPEEX_AEC_USE_DENOISE 0
+#define PJMEDIA_SPEEX_AEC_USE_AGC 0
 
 #endif
 
