@@ -56,7 +56,7 @@ make -j "$(sysctl -n hw.logicalcpu)" lib
 make install
 rm -f "$PREFIX/lib/libSIPStack.a"
 # One archive per library: more would mean objects from two builds.
-if ls "$PREFIX"/lib/lib*.a | sed -E 's/-(arm64|x86_64)-apple-darwin[0-9.]*\.a$//' | sort | uniq -d | grep -q .; then
+if ls "$PREFIX"/lib/lib*.a | sed -E 's/-[a-z0-9_]+-apple-darwin[0-9.]*\.a$//' | sort | uniq -d | grep -q .; then
     printf 'PJSIP install holds libraries from more than one build.\n' >&2
     exit 1
 fi
