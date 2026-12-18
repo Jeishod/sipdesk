@@ -80,6 +80,9 @@ app, and `Scripts/package-dmg.py` then produces an unsigned, non-notarized DMG.
    only as required by your PBX. Save and connect; wait for **Online (На связи)**.
 4. Dial an extension, number or SIP URI. Check both audio directions on a test call.
 
+Settings for [SIPCraft](https://github.com/Jeishod/sipcraft) and for other PBXs and SIP
+providers, field by field: [docs/connect.md](docs/connect.md).
+
 Closing the panel leaves the app running. Incoming calls require a running app,
 an awake Mac and network access. Use the status menu to go offline or quit the app.
 
