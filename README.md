@@ -28,7 +28,10 @@ English interface shown. [Screenshot provenance](docs/images/README.md).*
 - Do Not Disturb, registration recovery after sleep, and up to 200 local history entries.
 - SIP passwords in macOS Keychain. Microphone permission is requested explicitly
   in Settings **before** a call, not during dialing or answering.
-- `sip:`, `sips:` and `tel:` links fill the dialer; they do not start calls automatically.
+- `sip:`, `sips:`, `tel:` and `sipdesk://dial?to=…` links fill the dialer; they do not start calls automatically.
+- Optional sign-in to a [SIPCraft](https://github.com/Jeishod/sipcraft) portal account: caller card for calls on any
+  of your devices, one agent status for all queues, and a Queues tab. See [docs/portal.md](docs/portal.md).
+- Light and dark themes from the SIPCraft portal UI kit (System, Light or Dark in Settings).
 
 ## Build and run
 

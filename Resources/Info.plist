@@ -25,6 +25,10 @@
             <key>CFBundleURLName</key><string>SIP address</string>
             <key>CFBundleURLSchemes</key><array><string>sip</string><string>sips</string><string>tel</string></array>
         </dict>
+        <dict>
+            <key>CFBundleURLName</key><string>SIPDesk link</string>
+            <key>CFBundleURLSchemes</key><array><string>sipdesk</string></array>
+        </dict>
     </array>
 </dict>
 </plist>

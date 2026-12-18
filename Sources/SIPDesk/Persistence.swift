@@ -77,12 +77,24 @@ actor Persistence {
     func save(history: [CallRecord]) throws { try files.save(Array(history.prefix(200)), to: "history.json") }
 }
 
-private struct KeychainCredentials: Sendable {
+/// Generic-password items of one Keychain service, never synchronised and readable only while this Mac is unlocked.
+struct KeychainCredentials: Sendable {
     // Predates the io.github.jeishod.sipdesk bundle ID; kept so saved passwords still resolve.
-    private let service = "local.sipdesk.accounts"
+    static let sipAccounts = "local.sipdesk.accounts"
+    private let service: String
+    private let label: String
 
-    func read(id: UUID) throws -> String? {
-        var query = baseQuery(id: id)
+    init(service: String = KeychainCredentials.sipAccounts, label: String = "SIPDesk · SIP password") {
+        self.service = service
+        self.label = label
+    }
+
+    func read(id: UUID) throws -> String? { try read(account: id.uuidString) }
+    func write(_ password: String, id: UUID) throws { try write(password, account: id.uuidString) }
+    func remove(id: UUID) throws { try remove(account: id.uuidString) }
+
+    func read(account: String) throws -> String? {
+        var query = baseQuery(account: account)
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: CFTypeRef?
@@ -95,28 +107,28 @@ private struct KeychainCredentials: Sendable {
         return password
     }
 
-    func write(_ password: String, id: UUID) throws {
-        let query = baseQuery(id: id)
+    func write(_ password: String, account: String) throws {
+        let query = baseQuery(account: account)
         let attributes: [String: Any] = [kSecValueData as String: Data(password.utf8)]
         let status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
         if status == errSecItemNotFound {
             var item = query
             item[kSecValueData as String] = Data(password.utf8)
-            item[kSecAttrLabel as String] = "SIPDesk · SIP password"
+            item[kSecAttrLabel as String] = label
             item[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
             try check(SecItemAdd(item as CFDictionary, nil))
         } else { try check(status) }
     }
 
-    func remove(id: UUID) throws {
-        let status = SecItemDelete(baseQuery(id: id) as CFDictionary)
+    func remove(account: String) throws {
+        let status = SecItemDelete(baseQuery(account: account) as CFDictionary)
         if status != errSecItemNotFound { try check(status) }
     }
 
-    private func baseQuery(id: UUID) -> [String: Any] {
+    private func baseQuery(account: String) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
          kSecAttrService as String: service,
-         kSecAttrAccount as String: id.uuidString,
+         kSecAttrAccount as String: account,
          kSecAttrSynchronizable as String: false]
     }
 
@@ -127,4 +139,3 @@ private struct KeychainCredentials: Sendable {
         }
     }
 }
-

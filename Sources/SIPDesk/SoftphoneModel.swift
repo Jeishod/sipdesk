@@ -7,12 +7,12 @@ import SIPRuntime
 @MainActor
 final class SoftphoneModel: ObservableObject {
     enum Section: String, CaseIterable {
-        case dialer, history, audio
+        case dialer, history, queues, audio
         var title: String {
-            switch self { case .dialer: L("Keypad"); case .history: L("Recents"); case .audio: L("Audio settings") }
+            switch self { case .dialer: L("Keypad"); case .history: L("Recents"); case .queues: L("Queues"); case .audio: L("Audio settings") }
         }
         var symbol: String {
-            switch self { case .dialer: "circle.grid.3x3.fill"; case .history: "clock.arrow.circlepath"; case .audio: "headphones" }
+            switch self { case .dialer: "circle.grid.3x3.fill"; case .history: "clock.arrow.circlepath"; case .queues: "person.3"; case .audio: "headphones" }
         }
     }
 
@@ -40,6 +40,8 @@ final class SoftphoneModel: ObservableObject {
     @Published var requestingMicrophone = false
     @Published var engineVersion = "2.17-dev"
     let isPreview: Bool
+    /// The SIPCraft portal session: caller card, agent status and queues (SIP-171).
+    let portal: PortalModel
     var showMainWindow: (() -> Void)?
 
     private var profileState = AccountProfiles()
@@ -56,13 +58,32 @@ final class SoftphoneModel: ObservableObject {
     private var deferredNetworkRefresh = false
     private var displayedLanguage = Localization.language
     private var languageSubscription: AnyCancellable?
+    private var portalSubscription: AnyCancellable?
 
     var isOnline: Bool { connection == .online }
+    /// A sheet is open over the panel, so a click outside must not close the popover under it.
+    var isShowingSheet: Bool { showingAccount || portal.showingSignIn }
     var canConfigure: Bool { call == nil && !preparingCall && !configurationBusy && !shuttingDown }
     var canCall: Bool { engineReady && isOnline && call == nil && !preparingCall && !configurationBusy && !dialTarget.isEmpty && microphonePermission == .authorized }
 
     init(preview: Bool = false) {
         isPreview = preview
+        portal = PortalModel(preview: preview)
+        portal.onRing = { [weak self] _ in
+            // A call rings on the user's line, perhaps on a desk phone: show the caller card unless a call is open here.
+            guard let self, self.call == nil, !self.showingAccount else { return }
+            self.section = .dialer
+            self.showMainWindow?()
+        }
+        portal.onMessage = { [weak self] message in
+            let sender = message.fromName.flatMap { $0.isEmpty ? nil : "\($0) (\(message.fromNumber))" } ?? message.fromNumber
+            self?.notice = L("Message from {0}: {1}", sender, String(message.text.prefix(500)))
+        }
+        portal.onNotice = { [weak self] text in self?.notice = text }
+        portalSubscription = portal.objectWillChange.sink { [weak self] _ in
+            // The header and the menu show the portal status, so redraw with it.
+            Task { @MainActor in self?.objectWillChange.send() }
+        }
         languageSubscription = NotificationCenter.default.publisher(for: Localization.didChange).sink { [weak self] _ in
             Task { @MainActor in self?.relocalizeMessages() }
         }
@@ -393,13 +414,33 @@ final class SoftphoneModel: ObservableObject {
         }
     }
 
+    /// `sip:`, `sips:`, `tel:` and `sipdesk://` links (SIP-172). A link only fills in the dialer: it never dials.
     func handleURL(_ url: URL) {
-        guard ["sip", "sips", "tel"].contains(url.scheme?.lowercased() ?? "") else { return }
-        guard call == nil else { notice = L("End the current call first."); return }
-        dialTarget = url.absoluteString
-        section = .dialer
-        notice = L("Number from a link. Check it and press Call: there is no automatic dialling.")
-        showMainWindow?()
+        guard let link = AppLink(url) else {
+            notice = L("SIPDesk cannot use this link.")
+            return
+        }
+        switch link {
+        case .open:
+            showMainWindow?()
+        case .portalSignIn(let origin):
+            guard !portal.isSignedIn || portal.origin != origin else { showMainWindow?(); return }
+            guard canConfigure, !showingAccount else { notice = L("End the current call first."); return }
+            section = .audio
+            showMainWindow?()
+            portal.openSignIn(proposing: origin)
+        case .dial(let target):
+            guard call == nil else { notice = L("End the current call first."); return }
+            dialTarget = target
+            section = .dialer
+            notice = L("Number from a link. Check it and press Call: there is no automatic dialling.")
+            showMainWindow?()
+        }
+    }
+
+    /// What the portal knows about a call SipDesk handles: the caller card (queue, DID, menus) and the name.
+    func portalCall(for call: CallSession) -> PortalLineCall? {
+        portal.line.call(matching: SIPAddress.displayUser(from: call.remoteURI), outbound: call.direction == .outgoing)
     }
 
     func shutdown(completion: @escaping @Sendable () -> Void) {
@@ -407,6 +448,7 @@ final class SoftphoneModel: ObservableObject {
         let needsFinalCallSave = call != nil
         cancelPreparation()
         sounds.stop()
+        portal.shutdown()
         statisticsTask?.cancel()
         for observer in observers { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
         observers.removeAll()
@@ -443,7 +485,10 @@ final class SoftphoneModel: ObservableObject {
             for await signal in engine.signals { self?.receive(signal) }
         }
         let wake = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
-            Task { @MainActor in self?.networkChanged() }
+            Task { @MainActor in
+                self?.networkChanged()
+                self?.portal.reconnect()
+            }
         }
         observers.append(wake)
     }
