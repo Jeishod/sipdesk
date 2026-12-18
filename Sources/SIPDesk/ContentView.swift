@@ -6,6 +6,8 @@ import SIPCore
 struct ContentView: View {
     @EnvironmentObject private var model: SoftphoneModel
     @EnvironmentObject private var language: LanguageSettings
+    @EnvironmentObject private var portal: PortalModel
+    @EnvironmentObject private var appearance: AppearanceSettings
     @State private var historyQuery = ""
     @State private var confirmClear = false
     @FocusState private var dialFocused: Bool
@@ -31,6 +33,7 @@ struct ContentView: View {
                     switch model.section {
                     case .dialer: dialer
                     case .history: history
+                    case .queues: QueuesView()
                     case .audio: settings
                     }
                 }
@@ -42,12 +45,20 @@ struct ContentView: View {
         .background(Theme.background)
         .foregroundStyle(Theme.ink)
         .tint(Theme.accent)
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(appearance.selection.colorScheme)
         .onAppear { model.refreshMicrophonePermission() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in model.refreshMicrophonePermission() }
         .sheet(isPresented: $model.showingAccount) {
             AccountSheet(account: model.editingAccount ?? SIPAccount()).environmentObject(model).environmentObject(language)
-                .preferredColorScheme(.dark)
+                .preferredColorScheme(appearance.selection.colorScheme)
+        }
+        .sheet(isPresented: $portal.showingSignIn) {
+            PortalSheet().environmentObject(portal)
+                .environment(\.locale, language.locale).environment(\.layoutDirection, language.direction)
+                .preferredColorScheme(appearance.selection.colorScheme)
+        }
+        .onChange(of: portal.hasQueues) { _, hasQueues in
+            if !hasQueues, model.section == .queues { model.section = .dialer }
         }
         .alert("SIPDesk", isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } })) {
             Button(L("OK"), role: .cancel) { model.errorMessage = nil }
@@ -81,34 +92,53 @@ struct ContentView: View {
                 menu.popUp(positioning: nil, at: NSPoint(x: x, y: button.bounds.maxY + 4), in: button)
             }) {
                 HStack(spacing: 7) {
-                    Circle().fill(statusColor).frame(width: 9, height: 9)
-                    Text(model.presenceTitle).font(.system(size: 12, weight: .medium))
+                    Circle().fill(headerColor).frame(width: 9, height: 9)
+                    Text(headerTitle).font(.system(size: 12, weight: .medium))
                         .foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
                     Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.muted)
                 }.padding(.leading, 8).padding(.trailing, 4)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
                     .contentShape(Rectangle())
             }.frame(width: 160, height: 40)
-                .accessibilityLabel(L("Status: {0}", String(model.presenceTitle)))
+                .accessibilityLabel(L("Status: {0}", headerTitle))
         }.padding(.horizontal, 16).frame(height: 59)
     }
 
     private var statusColor: Color {
         switch model.connection {
-        case .online: model.doNotDisturb ? Theme.warning : Theme.accent
+        case .online: model.doNotDisturb ? Theme.warning : Theme.ok
         case .connecting: Theme.warning
         case .failed: Theme.danger
-        case .offline: Theme.muted
+        case .offline: Theme.offline
+        }
+    }
+
+    /// With a portal session the header shows the agent status for all queues; without one, the SIP line.
+    private var headerTitle: String {
+        guard portal.isSignedIn, portal.profile != nil else { return model.presenceTitle }
+        return portal.statusTitle
+    }
+
+    private var headerColor: Color {
+        guard portal.isSignedIn, portal.profile != nil else { return statusColor }
+        if portal.connection != .live { return Theme.offline }
+        switch portal.status {
+        case .available: return Theme.ok
+        case .paused: return Theme.warning
+        case .doNotDisturb: return Theme.danger
         }
     }
 
     private var dialer: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text(L("NEW CALL")).font(.system(size: 10, weight: .semibold)).tracking(1.4).foregroundStyle(Theme.muted)
-                Spacer()
-
-            }.padding(.top, 19)
+            if portal.line.calls.isEmpty {
+                HStack {
+                    Text(L("NEW CALL")).font(.system(size: 10, weight: .semibold)).tracking(1.4).foregroundStyle(Theme.muted)
+                    Spacer()
+                }.padding(.top, 19)
+            } else {
+                LineCallsCard(calls: portal.line.calls).padding(.top, 12)
+            }
             HStack(spacing: 8) {
                 TextField(L("Number or SIP address"), text: $model.dialTarget)
                     .environment(\.layoutDirection, .leftToRight)
@@ -166,10 +196,16 @@ struct ContentView: View {
                 .font(.system(size: 27, weight: .light)).foregroundStyle(Theme.accent)
                 .frame(width: model.showingCallKeypad ? 38 : 68, height: model.showingCallKeypad ? 38 : 68)
                 .background(Theme.paleAccent, in: Circle()).padding(.top, 25) }
-            Text(call.title).font(.system(size: 22, weight: .semibold)).lineLimit(1)
+            let card = model.portalCall(for: call)
+            Text(call.displayName.isEmpty ? (card?.remoteName ?? call.title) : call.title)
+                .font(.system(size: 22, weight: .semibold)).lineLimit(1)
                 .padding(.top, model.showingCallKeypad ? 8 : 23)
             if !model.showingCallKeypad { Text(call.remoteURI).environment(\.layoutDirection, .leftToRight).font(.system(size: 10)).foregroundStyle(Theme.muted)
                 .lineLimit(1).textSelection(.enabled).padding(.top, 6) }
+            if !model.showingCallKeypad, let context = card?.context, !context.isEmpty {
+                CallerContextRows(context: context).padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Theme.panel2, in: RoundedRectangle(cornerRadius: Theme.radius)).padding(.top, 12)
+            }
             if !call.isRinging {
                 TimelineView(.periodic(from: .now, by: 1)) { timeline in
                     Text(call.connectedAt.map { CallRecord.formattedDuration(timeline.date.timeIntervalSince($0)) } ?? "—:—")
@@ -245,8 +281,19 @@ struct ContentView: View {
     }
 
     private var settings: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(L("SETTINGS")).font(.system(size: 10, weight: .semibold)).tracking(1.3).foregroundStyle(Theme.muted)
+        // Scrolls when a notice or a second profile leaves too little height; otherwise it fits the panel.
+        ScrollView { VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(L("SETTINGS")).font(.system(size: 10, weight: .semibold)).tracking(1.3).foregroundStyle(Theme.muted)
+                Spacer()
+                Picker(L("Theme"), selection: Binding(get: { appearance.selection }, set: { value in
+                    do { try appearance.select(value) } catch { model.errorMessage = L("Could not save the theme preference.") }
+                })) {
+                    Image(systemName: "circle.lefthalf.filled").help(L("System")).tag(AppAppearance.system)
+                    Image(systemName: "sun.max").help(L("Light")).tag(AppAppearance.light)
+                    Image(systemName: "moon").help(L("Dark")).tag(AppAppearance.dark)
+                }.pickerStyle(.segmented).labelsHidden().fixedSize().accessibilityIdentifier("themeSelector")
+            }
             Picker(L("Language"), selection: Binding(get: { language.selection }, set: { value in
                 do { try language.select(value) } catch { model.errorMessage = L("Could not save the language preference.") }
             })) {
@@ -303,13 +350,17 @@ struct ContentView: View {
                     }
                 }.padding(1)
             }.frame(height: CGFloat(max(min(model.profiles.count, 2) * 56 - 6, 0)))
+            PortalSettingsRow()
             Divider().overlay(Theme.border)
-            Toggle(L("Do not disturb"), isOn: $model.doNotDisturb)
-                .help(L("Decline incoming calls"))
-            Toggle(L("Ringtone"), isOn: Binding(
-                get: { model.audio.ringtoneEnabled },
-                set: { value in var audio = model.audio; audio.ringtoneEnabled = value; model.saveAudio(audio) }
-            )).disabled(model.call != nil)
+            HStack(spacing: 12) {
+                Toggle(L("Do not disturb"), isOn: $model.doNotDisturb)
+                    .help(L("Decline incoming calls")).lineLimit(1)
+                Spacer(minLength: 4)
+                Toggle(L("Ringtone"), isOn: Binding(
+                    get: { model.audio.ringtoneEnabled },
+                    set: { value in var audio = model.audio; audio.ringtoneEnabled = value; model.saveAudio(audio) }
+                )).disabled(model.call != nil).lineLimit(1)
+            }
             Divider().overlay(Theme.border)
             Picker(L("Microphone"), selection: audioDeviceBinding(input: true)) {
                 Text(L("System default")).tag("")
@@ -319,10 +370,10 @@ struct ContentView: View {
                 Text(L("System speakers")).tag("")
                 ForEach(model.devices.filter(\.hasOutput)) { device in Text(device.name).tag(device.persistentKey) }
             }.disabled(model.call != nil)
-            Spacer()
             Text(L("Calls are received while SIPDesk is running. The password is stored in Keychain."))
                 .font(.system(size: 10)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-        }.font(.system(size: 12)).padding(20).onAppear { model.refreshDevices(); model.refreshMicrophonePermission() }
+        }.font(.system(size: 12)).padding(.horizontal, 20).padding(.vertical, 14) }
+            .scrollBounceBehavior(.basedOnSize).onAppear { model.refreshDevices(); model.refreshMicrophonePermission() }
     }
 
     private func audioDeviceBinding(input: Bool) -> Binding<String> {
@@ -338,6 +389,7 @@ struct ContentView: View {
         HStack(spacing: 0) {
             tab(.dialer, L("Dial"), "circle.grid.3x3")
             tab(.history, L("History"), "clock.arrow.circlepath")
+            if portal.hasQueues { tab(.queues, L("Queues"), "person.3") }
             tab(.audio, L("Settings"), "gearshape")
             Button { NSApp.terminate(nil) } label: { Image(systemName: "power").frame(width: 33, height: 38) }
                 .buttonStyle(.plain).foregroundStyle(Theme.muted).help(L("Quit SIPDesk"))

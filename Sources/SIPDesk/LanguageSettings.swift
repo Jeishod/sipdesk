@@ -39,11 +39,32 @@ final class LanguageSettings: ObservableObject {
     var locale: Locale { Localization.locale }
 }
 
+/// The theme choice (system, light, dark) of the SIPCraft UI kit (SIP-173); like the language, it never touches calls.
+@MainActor
+final class AppearanceSettings: ObservableObject {
+    @Published private(set) var selection: AppAppearance
+    private let store: AppearancePreferenceStore?
+    private let isPreview: Bool
+
+    init(preview: Bool = false, previewAppearance: String? = nil) {
+        isPreview = preview
+        store = preview ? nil : (try? AppearancePreferenceStore(files: LocalStore()))
+        selection = preview ? (AppAppearance(rawValue: previewAppearance ?? "dark") ?? .dark) : ((try? store?.load()) ?? .system)
+    }
+
+    func select(_ appearance: AppAppearance) throws {
+        if let store { try store.save(appearance) }
+        else if !isPreview { throw CocoaError(.fileWriteUnknown) }
+        selection = appearance
+    }
+}
+
 struct LocalizedRoot: View {
     @ObservedObject var language: LanguageSettings
     let model: SoftphoneModel
     var body: some View {
         ContentView().environmentObject(model).environmentObject(language)
+            .environmentObject(model.portal).environmentObject(AppDelegate.sharedAppearance)
             .environment(\.locale, language.locale)
             .environment(\.layoutDirection, language.direction)
     }

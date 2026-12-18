@@ -12,6 +12,9 @@ enum SIPDeskApp {
         let languageIndex = args.firstIndex(of: "--preview-language")
         let previewLanguage = languageIndex.flatMap { args.indices.contains($0 + 1) ? args[$0 + 1] : nil }
         let language = LanguageSettings(preview: preview, previewLanguage: previewLanguage)
+        let appearanceIndex = args.firstIndex(of: "--preview-appearance")
+        let previewAppearance = appearanceIndex.flatMap { args.indices.contains($0 + 1) ? args[$0 + 1] : nil }
+        AppDelegate.sharedAppearance = AppearanceSettings(preview: preview, previewAppearance: previewAppearance)
         let phone = SoftphoneModel(preview: preview)
         AppDelegate.sharedLanguage = language
         AppDelegate.sharedModel = phone
@@ -37,7 +40,10 @@ final class TrayController: NSObject, NSPopoverDelegate {
         super.init()
         popover.contentSize = NSSize(width: 360, height: 580)
         popover.behavior = .transient
-        popover.appearance = NSAppearance(named: .darkAqua)
+        popover.appearance = AppDelegate.sharedAppearance.selection.nsAppearance
+        AppDelegate.sharedAppearance.$selection.sink { [weak self] selection in
+            DispatchQueue.main.async { self?.popover.appearance = selection.nsAppearance }
+        }.store(in: &subscriptions)
         popover.delegate = self
         popover.contentViewController = NSHostingController(rootView: LocalizedRoot(language: AppDelegate.sharedLanguage!, model: model))
         item.button?.target = self
@@ -48,6 +54,9 @@ final class TrayController: NSObject, NSPopoverDelegate {
             DispatchQueue.main.async { self?.updateIcon() }
         }.store(in: &subscriptions)
         model.$call.combineLatest(model.$connection).sink { [weak self] _, _ in
+            DispatchQueue.main.async { self?.updateIcon() }
+        }.store(in: &subscriptions)
+        model.portal.$line.sink { [weak self] _ in
             DispatchQueue.main.async { self?.updateIcon() }
         }.store(in: &subscriptions)
     }
@@ -71,13 +80,13 @@ final class TrayController: NSObject, NSPopoverDelegate {
             guard let self else { return event }
             if event.window !== self.popover.contentViewController?.view.window,
                event.window !== self.item.button?.window,
-               !self.model.showingAccount { self.close() }
+               !self.model.isShowingSheet { self.close() }
             return event
         }
     }
 
     func dismissFromOutsideClick() {
-        guard !model.showingAccount else { return }
+        guard !model.isShowingSheet else { return }
         popover.contentViewController?.view.window?.endEditing(for: nil)
         close()
     }
@@ -94,7 +103,8 @@ final class TrayController: NSObject, NSPopoverDelegate {
     var contentView: NSView? { popover.contentViewController?.view }
 
     private func updateIcon() {
-        let symbol = model.call?.isRinging == true ? "phone.arrow.down.left.fill" : model.call == nil ? "phone" : "phone.fill"
+        let ringingElsewhere = model.call == nil && !model.portal.ringingElsewhere.isEmpty
+        let symbol = model.call?.isRinging == true || ringingElsewhere ? "phone.arrow.down.left.fill" : model.call == nil ? "phone" : "phone.fill"
         let image = NSImage(systemSymbolName: symbol, accessibilityDescription: "SIPDesk")
         image?.isTemplate = true
         item.button?.image = image
@@ -107,6 +117,7 @@ final class TrayController: NSObject, NSPopoverDelegate {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     static weak var sharedModel: SoftphoneModel?
     static var sharedLanguage: LanguageSettings?
+    static var sharedAppearance = AppearanceSettings(preview: true)
     private var languageSubscription: AnyCancellable?
     weak var model: SoftphoneModel?
     private var tray: TrayController?
@@ -323,6 +334,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if CommandLine.arguments.contains("--preview-settings") { model.section = .audio }
         let output = URL(fileURLWithPath: CommandLine.arguments[argument + 1])
         let host = NSHostingView(rootView: LocalizedRoot(language: AppDelegate.sharedLanguage!, model: model).frame(width: 360, height: 580))
+        // The host has no window, so preferredColorScheme does not reach it: set the theme here.
+        host.appearance = AppDelegate.sharedAppearance.selection.nsAppearance
         host.frame = NSRect(x: 0, y: 0, width: 360, height: 580)
         host.layoutSubtreeIfNeeded()
         guard let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { exit(1) }
