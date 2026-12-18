@@ -281,7 +281,8 @@ struct ContentView: View {
     }
 
     private var settings: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        // Scrolls when a notice or a second profile leaves too little height; otherwise it fits the panel.
+        ScrollView { VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text(L("SETTINGS")).font(.system(size: 10, weight: .semibold)).tracking(1.3).foregroundStyle(Theme.muted)
                 Spacer()
@@ -369,10 +370,10 @@ struct ContentView: View {
                 Text(L("System speakers")).tag("")
                 ForEach(model.devices.filter(\.hasOutput)) { device in Text(device.name).tag(device.persistentKey) }
             }.disabled(model.call != nil)
-            Spacer()
             Text(L("Calls are received while SIPDesk is running. The password is stored in Keychain."))
                 .font(.system(size: 10)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-        }.font(.system(size: 12)).padding(20).onAppear { model.refreshDevices(); model.refreshMicrophonePermission() }
+        }.font(.system(size: 12)).padding(.horizontal, 20).padding(.vertical, 14) }
+            .scrollBounceBehavior(.basedOnSize).onAppear { model.refreshDevices(); model.refreshMicrophonePermission() }
     }
 
     private func audioDeviceBinding(input: Bool) -> Binding<String> {
