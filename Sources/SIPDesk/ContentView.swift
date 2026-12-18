@@ -53,7 +53,7 @@ struct ContentView: View {
                 .preferredColorScheme(appearance.selection.colorScheme)
         }
         .sheet(isPresented: $portal.showingSignIn) {
-            PortalSheet().environmentObject(portal)
+            PortalSheet().environmentObject(portal).environmentObject(model)
                 .environment(\.locale, language.locale).environment(\.layoutDirection, language.direction)
                 .preferredColorScheme(appearance.selection.colorScheme)
         }

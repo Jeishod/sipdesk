@@ -228,14 +228,14 @@ public struct PortalClient: Sendable {
         return request
     }
 
-    private func get<Value: Decodable>(_ path: String, as type: Value.Type) async throws -> Value {
+    func get<Value: Decodable>(_ path: String, as type: Value.Type) async throws -> Value {
         let (data, response) = try await session.data(for: makeRequest("GET", path))
         guard let http = response as? HTTPURLResponse else { throw PortalError.invalidResponse }
         try Self.check(http)
         return try Self.decode(type, from: data)
     }
 
-    private func send(_ method: String, _ path: String, body: Data?) async throws -> Data {
+    func send(_ method: String, _ path: String, body: Data?) async throws -> Data {
         var request = makeRequest(method, path)
         if let body {
             request.httpBody = body

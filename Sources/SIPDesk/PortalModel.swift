@@ -62,6 +62,8 @@ final class PortalModel: ObservableObject {
     }
 
     var isSignedIn: Bool { client != nil }
+    /// The signed-in session, for the portal line (SIP-170, PortalLine.swift).
+    var sessionClient: PortalClient? { client }
     var canUseQueues: Bool { profile?.allows("me:queues") == true }
     var canUseDND: Bool { profile?.allows("me:features") == true }
     var hasQueues: Bool { canUseQueues && !queues.items.isEmpty }

@@ -263,6 +263,7 @@ final class SoftphoneModel: ObservableObject {
         }
         guard !shuttingDown else { throw ConfigurationError(L("The application is shutting down.")) }
         try await persistence.remove(account: saved, profiles: next)
+        forgetPortalLine(accountID: saved.id)
         guard !shuttingDown else { return }
         applyProfiles(next)
         showingAccount = false
