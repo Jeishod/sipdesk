@@ -274,6 +274,8 @@ struct PortalSheet: View {
                 get: { portal.settings.cardForOtherDevices },
                 set: { portal.setCardForOtherDevices($0) }
             ))
+            Divider()
+            PortalLineSection()
             HStack {
                 Button(L("Sign out"), role: .destructive) { portal.signOut() }
                 Spacer()
