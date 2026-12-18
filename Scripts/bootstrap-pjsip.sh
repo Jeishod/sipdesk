@@ -9,7 +9,7 @@ PREFIX="$ROOT/.dependencies/pjsip"
 ARCHIVE="$ROOT/.dependencies/downloads/pjproject-$REVISION.tar.gz"
 SOURCE="$ROOT/.dependencies/pjproject-$REVISION"
 # The config hash rebuilds PJSIP whenever config_site changes.
-FINGERPRINT="$REVISION-$(uname -m)-macos14-apple-tls-v3-$(shasum -a 256 "$ROOT/Resources/pjsip-config.h" | cut -c1-12)"
+FINGERPRINT="$REVISION-$(uname -m)-macos14-apple-tls-v4-$(shasum -a 256 "$ROOT/Resources/pjsip-config.h" | cut -c1-12)"
 
 if [[ -f "$PREFIX/.fingerprint" ]] && [[ "$(cat "$PREFIX/.fingerprint")" == "$FINGERPRINT" ]] && [[ -f "$PREFIX/lib/libSIPStack.a" ]]; then
     printf 'PJSIP %s is ready.\n' "$VERSION"
