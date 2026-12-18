@@ -334,6 +334,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if CommandLine.arguments.contains("--preview-settings") { model.section = .audio }
         let output = URL(fileURLWithPath: CommandLine.arguments[argument + 1])
         let host = NSHostingView(rootView: LocalizedRoot(language: AppDelegate.sharedLanguage!, model: model).frame(width: 360, height: 580))
+        // The host has no window, so preferredColorScheme does not reach it: set the theme here.
+        host.appearance = AppDelegate.sharedAppearance.selection.nsAppearance
         host.frame = NSRect(x: 0, y: 0, width: 360, height: 580)
         host.layoutSubtreeIfNeeded()
         guard let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { exit(1) }
