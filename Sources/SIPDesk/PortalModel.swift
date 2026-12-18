@@ -32,6 +32,8 @@ final class PortalModel: ObservableObject {
     @Published private(set) var queues = AgentQueues()
     @Published private(set) var dnd = false
     @Published private(set) var voicemail: PortalVoicemail?
+    /// The server's own status (SIP-152), when SIPCraft has `/api/v0/me/status`.
+    @Published private(set) var serverStatus: PortalStatus?
     @Published private(set) var settings = Settings()
     @Published private(set) var changingStatus = false
     @Published var showingSignIn = false
@@ -63,7 +65,9 @@ final class PortalModel: ObservableObject {
     var canUseQueues: Bool { profile?.allows("me:queues") == true }
     var canUseDND: Bool { profile?.allows("me:features") == true }
     var hasQueues: Bool { canUseQueues && !queues.items.isEmpty }
-    var status: AgentStatus { AgentStatus(queues: queues.items, dnd: dnd) }
+    var status: AgentStatus { serverStatus?.agentStatus ?? AgentStatus(queues: queues.items, dnd: dnd) }
+    /// Seconds of wrap-up left after a queue call, when the server reports it (SIP-154).
+    var wrapUpSeconds: Int? { serverStatus?.wrapUp.map(\.remainingSeconds) }
     var ringingElsewhere: [PortalLineCall] { line.calls.filter { $0.isRinging && !$0.outbound } }
 
     var statusTitle: String {
@@ -73,7 +77,7 @@ final class PortalModel: ObservableObject {
         case .paused(let reason):
             guard let reason else { return L("Paused") }
             if reason == "auto" { return L("Paused automatically") }
-            let label = queues.pauseReasons.first { $0.code == reason }?.label
+            let label = serverStatus?.reasonLabel ?? queues.pauseReasons.first { $0.code == reason }?.label
                 ?? queues.items.first { $0.pauseReason == reason }?.pauseReasonLabel
             return label.map { L("Paused · {0}", $0) } ?? L("Paused")
         }
@@ -155,6 +159,7 @@ final class PortalModel: ObservableObject {
         queues = AgentQueues()
         dnd = false
         voicemail = nil
+        serverStatus = nil
         connection = .signedOut
     }
 
@@ -221,6 +226,9 @@ final class PortalModel: ObservableObject {
             voicemail = counts
         case .message(let message):
             onMessage?(message)
+        case .status(let next):
+            serverStatus = next
+            dnd = next.dnd
         case .unknown:
             break
         }
@@ -231,12 +239,18 @@ final class PortalModel: ObservableObject {
     func setStatus(_ target: AgentStatus) {
         guard let client, !changingStatus else { return }
         let steps = target.plan(queues: queues.items, dnd: dnd)
-        guard !steps.isEmpty else { return }
+        guard serverStatus != nil || !steps.isEmpty else { return }
         changingStatus = true
         Task {
             defer { changingStatus = false }
             do {
-                for step in steps { try await client.perform(step) }
+                // One request where SIPCraft has it (SIP-152); the per-queue plan on an older server.
+                do {
+                    serverStatus = try await client.setStatus(target)
+                } catch PortalError.server(let code) where code == 404 || code == 405 {
+                    serverStatus = nil
+                    for step in steps { try await client.perform(step) }
+                }
                 try await refresh(client)
             } catch {
                 report(error)
@@ -258,6 +272,17 @@ final class PortalModel: ObservableObject {
                 report(error)
                 try? await refresh(client)
             }
+        }
+    }
+
+    /// Ends wrap-up in every queue (SIP-154).
+    func ready() {
+        guard let client, !changingStatus else { return }
+        changingStatus = true
+        Task {
+            defer { changingStatus = false }
+            do { serverStatus = try await client.ready() }
+            catch { report(error) }
         }
     }
 

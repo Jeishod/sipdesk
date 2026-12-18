@@ -158,6 +158,31 @@ public struct PortalClient: Sendable {
         }
     }
 
+    /// `GET /api/v0/me/status` (SIP-152). `PortalError.server(404)` from a SIPCraft without it.
+    public func status() async throws -> PortalStatus {
+        try await get("api/v0/me/status", as: PortalStatus.self)
+    }
+
+    /// `PUT /api/v0/me/status` (SIP-152): one request for every queue and DND.
+    @discardableResult
+    public func setStatus(_ status: AgentStatus) async throws -> PortalStatus {
+        let body: [String: String]
+        switch status {
+        case .available: body = ["status": "available"]
+        case .doNotDisturb: body = ["status": "dnd"]
+        case .paused(let reason): body = reason.map { ["status": "paused", "reason": $0] } ?? ["status": "paused"]
+        }
+        let data = try await send("PUT", "api/v0/me/status", body: try JSONEncoder().encode(body))
+        return try Self.decode(PortalStatus.self, from: data)
+    }
+
+    /// `POST /api/v0/me/status/ready` (SIP-154): ends wrap-up in every queue.
+    @discardableResult
+    public func ready() async throws -> PortalStatus {
+        let data = try await send("POST", "api/v0/me/status/ready", body: nil)
+        return try Self.decode(PortalStatus.self, from: data)
+    }
+
     /// `GET /api/v0/me/events`: the live state as decoded frames until the server or the network ends the stream.
     /// The stream ends with an error when the session is no longer valid (`PortalError.signInRequired`). Frames that do
     /// not decode are skipped, so one odd frame does not drop the connection.

@@ -72,6 +72,14 @@ struct QueuesView: View {
                 if portal.changingStatus { ProgressView().controlSize(.mini) }
                 Badge(text: portal.statusTitle, tone: tone(portal.status))
             }.padding(.top, 19).padding(.bottom, 12)
+            if let seconds = portal.wrapUpSeconds {
+                HStack {
+                    Text(L("Wrap-up · {0}", CallRecord.formattedDuration(TimeInterval(seconds))))
+                        .font(.system(size: 11)).foregroundStyle(Theme.warning)
+                    Spacer()
+                    Button(L("Ready")) { portal.ready() }.controlSize(.small).disabled(portal.changingStatus)
+                }.padding(.bottom, 8)
+            }
             if portal.connection != .live {
                 Text(L("The live state is unavailable. It may be out of date."))
                     .font(.system(size: 10)).foregroundStyle(Theme.warning).padding(.bottom, 8)

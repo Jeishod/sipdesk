@@ -319,6 +319,79 @@ public struct PortalMessage: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
+/// `GET|PUT /api/v0/me/status` and the `me.status` frame (SIP-152): one agent status for all queues.
+public struct PortalStatus: Codable, Equatable, Sendable {
+    public struct WrapUp: Codable, Equatable, Sendable {
+        public var remainingSeconds: Int
+        public var queueIDs: [String]
+
+        public init(remainingSeconds: Int, queueIDs: [String] = []) {
+            self.remainingSeconds = remainingSeconds
+            self.queueIDs = queueIDs
+        }
+
+        public init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            remainingSeconds = try container.decodeIfPresent(Int.self, forKey: .remainingSeconds) ?? 0
+            queueIDs = try container.decodeIfPresent([String].self, forKey: .queueIDs) ?? []
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case remainingSeconds = "remaining_secs"
+            case queueIDs = "queue_ids"
+        }
+    }
+
+    /// `available`, `paused` or `dnd`.
+    public var status: String
+    public var reason: String?
+    public var reasonLabel: String?
+    public var dnd: Bool
+    /// The queues disagree (some paused, some not).
+    public var mixed: Bool
+    public var wrapUp: WrapUp?
+    public var pauseReasons: [PauseReason]
+
+    public init(status: String, reason: String? = nil, reasonLabel: String? = nil, dnd: Bool = false, mixed: Bool = false,
+                wrapUp: WrapUp? = nil, pauseReasons: [PauseReason] = []) {
+        self.status = status
+        self.reason = reason
+        self.reasonLabel = reasonLabel
+        self.dnd = dnd
+        self.mixed = mixed
+        self.wrapUp = wrapUp
+        self.pauseReasons = pauseReasons
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        status = try container.decode(String.self, forKey: .status)
+        reason = try container.decodeIfPresent(String.self, forKey: .reason)
+        reasonLabel = try container.decodeIfPresent(String.self, forKey: .reasonLabel)
+        dnd = try container.decodeIfPresent(Bool.self, forKey: .dnd) ?? false
+        mixed = try container.decodeIfPresent(Bool.self, forKey: .mixed) ?? false
+        wrapUp = try container.decodeIfPresent(WrapUp.self, forKey: .wrapUp)
+        pauseReasons = try container.decodeIfPresent([PauseReason].self, forKey: .pauseReasons) ?? []
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case status, reason, dnd, mixed
+        case reasonLabel = "reason_label"
+        case wrapUp = "wrap_up"
+        case pauseReasons = "pause_reasons"
+    }
+
+    /// The same status as `AgentStatus`; nil for a value this version does not know.
+    public var agentStatus: AgentStatus? {
+        switch status {
+        case "available": .available
+        case "paused": .paused(reason: reason)
+        case "dnd": .doNotDisturb
+        default: nil
+        }
+    }
+}
+
 /// One frame of `GET /api/v0/me/events`.
 public enum PortalEvent: Equatable, Sendable {
     case line(PortalLine)
@@ -327,6 +400,7 @@ public enum PortalEvent: Equatable, Sendable {
     case features(PortalFeatures)
     case voicemail(PortalVoicemail)
     case message(PortalMessage)
+    case status(PortalStatus)
     /// A frame this version does not know; ignored.
     case unknown(String)
 
@@ -340,6 +414,7 @@ public enum PortalEvent: Equatable, Sendable {
         case "me.features": self = .features(try decoder.decode(PortalFeatures.self, from: data))
         case "me.voicemail": self = .voicemail(try decoder.decode(PortalVoicemail.self, from: data))
         case "me.message": self = .message(try decoder.decode(PortalMessage.self, from: data))
+        case "me.status": self = .status(try decoder.decode(PortalStatus.self, from: data))
         default: self = .unknown(event.name)
         }
     }

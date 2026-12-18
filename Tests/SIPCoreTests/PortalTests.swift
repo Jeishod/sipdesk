@@ -75,7 +75,21 @@ import Testing
             == .voicemail(PortalVoicemail(enabled: true, counts: .init(new: 2, old: 1, saved: 0))))
     #expect(try PortalEvent(ServerSentEvent(name: "me.message", data: #"{"id":"m1","from_number":"102","text":"hi","at":"2026-12-18T10:00:00Z"}"#))
             == .message(PortalMessage(id: "m1", fromNumber: "102", text: "hi")))
-    #expect(try PortalEvent(ServerSentEvent(name: "me.status", data: "{}")) == .unknown("me.status"))
+    #expect(try PortalEvent(ServerSentEvent(name: "me.something", data: "{}")) == .unknown("me.something"))
+}
+
+@Test func decodesTheStatusFrame() throws {
+    let event = try PortalEvent(ServerSentEvent(name: "me.status", data: """
+    {"status":"paused","reason":"1","reason_label":"Lunch","dnd":false,"mixed":false,
+    "queues":{"member":2,"logged_in":2,"paused":2},"wrap_up":{"until":"2026-12-18T10:15:20Z","remaining_secs":18,"queue_ids":["q1"]},
+    "pause_reasons":[{"code":"1","label":"Lunch"}]}
+    """))
+    let expected = PortalStatus(status: "paused", reason: "1", reasonLabel: "Lunch", wrapUp: .init(remainingSeconds: 18, queueIDs: ["q1"]),
+                                pauseReasons: [PauseReason(code: "1", label: "Lunch")])
+    #expect(event == .status(expected))
+    #expect(expected.agentStatus == .paused(reason: "1"))
+    #expect(PortalStatus(status: "dnd", dnd: true).agentStatus == .doNotDisturb)
+    #expect(PortalStatus(status: "later").agentStatus == nil)
 }
 
 @Test func matchesPortalCallToSIPCallByNumber() {
@@ -227,6 +241,17 @@ final class PortalStub: URLProtocol, @unchecked Sendable {
         #expect(sent[1].value(forHTTPHeaderField: "Cookie") == "sipcraft_portal=abc123")
         #expect(sent[1].value(forHTTPHeaderField: "X-SIPCraft-CSRF") == "1")
         #expect(sent[2].value(forHTTPHeaderField: "X-SIPCraft-CSRF") == nil)
+    }
+
+    @Test func setsTheStatusWithOneRequest() async throws {
+        PortalStub.lock.withLock {
+            PortalStub.replies["PUT /api/v0/me/status"] = .init(status: 200, headers: [:], body: Data(#"{"status":"dnd","dnd":true}"#.utf8))
+        }
+        let client = PortalClient(origin: origin, cookie: "abc", configuration: PortalStub.configuration())
+        let status = try await client.setStatus(.doNotDisturb)
+        #expect(status.agentStatus == .doNotDisturb)
+        let sent = PortalStub.lock.withLock { PortalStub.requests }
+        #expect(sent.count == 1 && sent[0].httpMethod == "PUT" && sent[0].value(forHTTPHeaderField: "X-SIPCraft-CSRF") == "1")
     }
 
     @Test func refusedLoginIsWrongCredentials() async {

@@ -34,6 +34,7 @@ next snapshot. Frames used:
 | `me.presence` | do-not-disturb when the account lacks `me:features` |
 | `me.voicemail` | kept for the voicemail badge (not shown yet) |
 | `me.message` | a colleague's text, shown as a notice |
+| `me.status` | the agent status and wrap-up time (SIP-152, SIP-154) |
 
 ## Caller card
 
@@ -52,7 +53,9 @@ With a portal session the header's status menu is the agent status for all queue
 from the tenant's list, or none) and Do not disturb, plus connecting or disconnecting the SIP line. SipDesk folds the
 per-queue state into one status (DND wins, then any paused queue) and applies a choice with the existing portal API:
 `PATCH /api/v0/me/features {"dnd": …}` and `POST /api/v0/me/queues/{id}/pause|unpause`, only for queues the agent is
-logged in to. When SIPCraft offers `PUT /api/v0/me/status` (SIP-152) the plan becomes that one request.
+logged in to, on a SIPCraft without SIP-152. Where SIPCraft has `GET|PUT /api/v0/me/status` (SIP-152) SipDesk reads the
+`me.status` frame and sends one `PUT` (a `404` falls back to the per-queue requests). During wrap-up after a queue call
+the Queues tab shows the time left and "Ready" (`POST /api/v0/me/status/ready`, SIP-154).
 
 The Queues tab (shown when the account has `me:queues` and the extension serves a queue) lists each queue with its
 state, the callers waiting and the longest wait, and log in, log out, pause and resume per queue.
